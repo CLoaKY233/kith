@@ -131,6 +131,17 @@ trap 'rm -rf "$tmp"' EXIT
 [ -n "${KITH_FROM:-}" ] || fetch "$downloads/v$version/SHA256SUMS" "$tmp/SHA256SUMS" ||
     fail "could not download the checksums"
 
+# Releases before the web UI (0.1.x) have no kith-ui archive, and their kith cannot run
+# the Console. Find out before anything is installed.
+ui_released=1
+if [ -z "${KITH_FROM:-}" ] &&
+    ! awk -v file="kith-ui-$version-$target.tar.gz" \
+        '$2 == file || $2 == "*" file { found = 1 } END { exit !found }' "$tmp/SHA256SUMS"; then
+    ui_released=0
+fi
+[ -z "$console" ] || [ "$ui_released" = 1 ] ||
+    fail "release v$version has no kith Console for $target; it comes in a later release"
+
 # Copies $1 into $bin_dir.
 put_bin() {
     if mkdir -p "$bin_dir" 2>/dev/null && [ -w "$bin_dir" ]; then
@@ -175,6 +186,12 @@ case "$target" in
         ui=0
         ;;
 esac
+if [ "$ui_released" = 0 ]; then
+    if [ "$ui" = 1 ]; then
+        say "release v$version has no web UI (kith ui) for $target yet; skipping it"
+    fi
+    ui=0
+fi
 if [ -z "$ui" ]; then
     if [ -t 0 ]; then
         printf 'Also install the web UI (kith ui)? [y/N] '
@@ -225,7 +242,7 @@ if [ "$(uname -s)" = Linux ] && command -v systemctl >/dev/null 2>&1 &&
     as_root systemctl restart kith-console
 fi
 
-# Opens kith's port, and the Console's 80 and 443, where ufw or firewalld is on.
+# For the Console's server: opens kith's port, and 80 and 443, where ufw or firewalld is on.
 open_ports() {
     port="$(as_root "$bin_dir/kith" status --json 2>/dev/null | sed -n 's/.*"listen_port":\([0-9]*\).*/\1/p')"
     port="${port:-41641}"
@@ -246,7 +263,7 @@ open_ports() {
         say "opened port $port${console:+, 80 and 443} in firewalld"
     fi
 }
-[ "$(uname -s)" != Linux ] || open_ports
+[ -z "$console" ] || open_ports
 
 # Runs kith-ui as the Console at $console: a network if there is none, the service, and
 # the one-time setup link it writes.
@@ -264,8 +281,13 @@ setup_console() {
     fi
 
     unit="$tmp/kith-console.service"
-    here="$(dirname "$0")/packaging/systemd/kith-console.service"
-    if [ -f "$here" ]; then
+    # Next to the script when run from a checkout; under `curl | sh`, $0 is the shell, and
+    # a file in the current directory must not be taken for it.
+    here=""
+    case "$0" in
+        install.sh | */install.sh) here="$(dirname "$0")/packaging/systemd/kith-console.service" ;;
+    esac
+    if [ -n "$here" ] && [ -f "$here" ]; then
         cp "$here" "$unit"
     else
         fetch "https://raw.githubusercontent.com/$repo/v$version/packaging/systemd/kith-console.service" "$unit" ||

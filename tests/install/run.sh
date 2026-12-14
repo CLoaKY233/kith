@@ -45,6 +45,13 @@ check() {
 check "installs kith and kith-ui" \
     'run "$work/bin" && [ "$("$work/bin/kith")" = kith ] && [ "$("$work/bin/kith-ui")" = kith-ui ]'
 
+cp "$release/SHA256SUMS" "$work/SHA256SUMS.full"
+grep -v " kith-ui-$version-" "$work/SHA256SUMS.full" > "$release/SHA256SUMS"
+check "installs kith alone from a release with no kith-ui" \
+    'run "$work/no-ui" && [ "$("$work/no-ui/kith")" = kith ] && [ ! -e "$work/no-ui/kith-ui" ] &&
+        grep -q "no web UI" "$work/log"'
+cp "$work/SHA256SUMS.full" "$release/SHA256SUMS"
+
 check "refuses a version that is not one" \
     '! run "$work/bad" "../x" && grep -q "not a release version" "$work/log"'
 

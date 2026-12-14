@@ -55,6 +55,8 @@ kith up
 
 ### Web UI
 
+*New since v0.1.1: the web UI and the Console below come with the next release. Until then, build them from source.*
+
 `kith ui` opens your networks in the browser: devices, their connections, traffic and recent events, live. Admins can also let waiting devices in, make invites, add phones, set DNS names and exits, and allow blocked connections. Showing a phone's private key or leaving a network asks the OS to confirm it is you.
 
 Run with `kith ui`, it runs on your own device, listens on 127.0.0.1 only, and talks to the local kith service; nothing is hosted elsewhere. (The Console below is the same program serving a domain.) The link it opens works once, and the session lasts until you stop `kith-ui`. [docs/security.md](docs/security.md#the-web-page) has the details.
