@@ -209,6 +209,10 @@ fn the_admin_device_adds_only_the_first_owner() {
 }
 
 #[test]
+#[cfg_attr(
+    miri,
+    ignore = "each insert checks every P-256 passkey approval again, minutes under miri; the test job runs it"
+)]
 fn passkey_approvals_must_sign_this_op_for_this_site() {
     let ann = Passkey::new(1);
     let mut ledger = owned_by(&ann);
@@ -249,6 +253,10 @@ fn passkey_approvals_must_sign_this_op_for_this_site() {
 }
 
 #[test]
+#[cfg_attr(
+    miri,
+    ignore = "each insert checks every P-256 passkey approval again, minutes under miri; the test job runs it"
+)]
 fn roles_decide_who_changes_people() {
     let ann = Passkey::new(1);
     let (ada, max, oz) = (Passkey::new(2), Passkey::new(3), Passkey::new(4));
@@ -302,6 +310,10 @@ fn roles_decide_who_changes_people() {
 }
 
 #[test]
+#[cfg_attr(
+    miri,
+    ignore = "each insert checks every P-256 passkey approval again, minutes under miri; the test job runs it"
+)]
 fn removing_a_person_ends_their_approvals_actions_and_devices() {
     let ann = Passkey::new(1);
     let ada = Passkey::new(2);
@@ -366,6 +378,10 @@ fn removing_a_person_ends_their_approvals_actions_and_devices() {
 }
 
 #[test]
+#[cfg_attr(
+    miri,
+    ignore = "each insert checks every P-256 passkey approval again, minutes under miri; the test job runs it"
+)]
 fn consoles_act_only_for_admins_and_lose_to_a_concurrent_revoke() {
     let ann = Passkey::new(1);
     let max = Passkey::new(3);
@@ -412,6 +428,10 @@ fn consoles_act_only_for_admins_and_lose_to_a_concurrent_revoke() {
 }
 
 #[test]
+#[cfg_attr(
+    miri,
+    ignore = "each insert checks every P-256 passkey approval again, minutes under miri; the test job runs it"
+)]
 fn a_console_makes_a_member_only_a_single_use_untagged_invite() {
     let ann = Passkey::new(1);
     let max = Passkey::new(3);
@@ -461,6 +481,10 @@ fn a_console_makes_a_member_only_a_single_use_untagged_invite() {
 }
 
 #[test]
+#[cfg_attr(
+    miri,
+    ignore = "each insert checks every P-256 passkey approval again, minutes under miri; the test job runs it"
+)]
 fn a_person_sets_only_their_own_devices_settings_through_a_console() {
     let ann = Passkey::new(1);
     let max = Passkey::new(3);
@@ -589,6 +613,10 @@ fn only_account_changes_take_approvals_and_only_admin_changes_take_actors() {
 }
 
 #[test]
+#[cfg_attr(
+    miri,
+    ignore = "each insert checks every P-256 passkey approval again, minutes under miri; the test job runs it"
+)]
 fn a_person_or_an_owner_adds_another_passkey() {
     let ann = Passkey::new(1);
     let bob = Passkey::new(2);
@@ -628,6 +656,10 @@ fn a_person_or_an_owner_adds_another_passkey() {
 }
 
 #[test]
+#[cfg_attr(
+    miri,
+    ignore = "each insert checks every P-256 passkey approval again, minutes under miri; the test job runs it"
+)]
 fn a_console_admin_device_acts_only_for_people_until_revoked() {
     let ann = Passkey::new(1);
     let mut ledger = owned_by(&ann);
