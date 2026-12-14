@@ -37,11 +37,17 @@ const SIGNED_OUT: &str = "<main class=\"signed-out\"><h1>This page needs a fresh
 fn is_page(path: &str) -> bool {
     let segments: Vec<&str> = path.trim_end_matches('/').split('/').skip(1).collect();
     match segments.as_slice() {
-        [] | ["" | "welcome" | "this" | "login" | "recover"] => true,
+        []
+        | [
+            "" | "welcome" | "this" | "login" | "recover" | "devices" | "stats" | "activity"
+            | "settings",
+        ]
+        | [
+            "settings",
+            "network" | "exits" | "names" | "access" | "people",
+        ] => true,
         ["setup" | "register", token] => !token.is_empty(),
-        ["devices" | "stats" | "activity" | "settings"] => true,
         ["devices", device] => !device.is_empty(),
-        ["settings", "network" | "exits" | "names" | "access" | "people"] => true,
         ["n", net]
         | [
             "n",
