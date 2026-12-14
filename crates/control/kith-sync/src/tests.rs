@@ -119,11 +119,13 @@ struct History {
 }
 
 fn history() -> impl Strategy<Value = History> {
+    // Every op is signed and verified, which is slow under miri: keep its histories short.
+    let most = if cfg!(miri) { 12 } else { 80 };
     (
         0..10_usize,
-        prop::collection::vec((0..6_u8, any::<u8>()), 0..80),
-        prop::collection::vec((0..6_u8, any::<u8>()), 0..80),
-        0..80_usize,
+        prop::collection::vec((0..6_u8, any::<u8>()), 0..most),
+        prop::collection::vec((0..6_u8, any::<u8>()), 0..most),
+        0..most,
     )
         .prop_map(|(shared, a_only, b_only, copied)| History {
             shared,
@@ -184,6 +186,10 @@ fn replicas_with_equal_heads_finish_in_one_round_trip() {
 }
 
 #[test]
+#[cfg_attr(
+    miri,
+    ignore = "500 signed 3 KB ops take hours under miri; the test job runs it"
+)]
 fn new_device_catches_up_on_a_large_ledger_within_message_limits() {
     let mut big = network("home");
     for index in 0..500_u16 {
@@ -310,6 +316,10 @@ fn a_peer_that_never_converges_is_cut_off_after_max_rounds() {
 }
 
 #[test]
+#[cfg_attr(
+    miri,
+    ignore = "600 signed ops take hours under miri; the test job runs it"
+)]
 fn oversized_range_reply_folds_its_tail_into_one_fingerprint() {
     let mut ledger = network("home");
     for index in 0..600_u16 {

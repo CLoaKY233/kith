@@ -659,6 +659,10 @@ fn orphans_are_attached_when_parents_arrive() {
 }
 
 #[test]
+#[cfg_attr(
+    miri,
+    ignore = "1,025 signed ops take hours under miri; the test job runs it"
+)]
 fn orphan_buffer_is_bounded() {
     let base = network(&[], 1);
     let mut ledger = base.clone();

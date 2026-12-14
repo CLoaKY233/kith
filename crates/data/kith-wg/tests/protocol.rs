@@ -145,6 +145,10 @@ mod tests {
 
     /// Both roles, both directions, and both sides' rekeys against boringtun 0.7.1.
     #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "boringtun reads CLOCK_BOOTTIME, which miri does not support"
+    )]
     fn interoperates_with_boringtun_in_both_roles_and_across_rekeys() {
         let (kith_secret, bt_secret) = ([0x11; 32], [0x22; 32]);
         let mut kith = peer(kith_secret, bt_secret, 1);
@@ -219,6 +223,10 @@ mod tests {
 
     /// MAC2 under load, against boringtun in both roles, including address binding.
     #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "boringtun reads CLOCK_BOOTTIME, which miri does not support"
+    )]
     fn cookie_replies_under_load_interoperate_with_boringtun() {
         let (kith_secret, bt_secret) = ([0x33; 32], [0x44; 32]);
         let bt_address = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 7));
