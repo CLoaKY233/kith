@@ -567,51 +567,74 @@ fn journal_row(boot: &str, entry: &Entry) -> Option<JournalRow> {
     })
 }
 
-/// The invite a joined device used, as hex, when the daemon's `device_joined` names it.
+/// What a daemon's `device_joined` says about the invite the device used.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum JoinedInvite {
+    /// The invite, as hex.
+    Named(String),
+    /// The daemon names invites and this device used none: it was added another way, such
+    /// as an approved join request. No device code made it.
+    NoInvite,
+    /// The daemon does not name invites yet (no `invite` field at all).
+    NotReported,
+}
+
+/// The invite a joined device used, from the daemon's `device_joined`.
 ///
 /// Read from the entry's JSON so this works whether or not this build's `kith-ipc` has
-/// the field yet: `invite` on `DeviceJoined`, as hex or as 32 bytes.
-fn joined_invite(entry: &Entry) -> Option<String> {
-    let flat = json::entry(entry).ok()?;
-    match flat.get("invite")? {
-        serde_json::Value::String(text) => Some(text.to_ascii_lowercase()),
-        serde_json::Value::Array(bytes) => {
-            let bytes: Option<Vec<u8>> = bytes
-                .iter()
-                .map(|byte| byte.as_u64().and_then(|byte| u8::try_from(byte).ok()))
-                .collect();
-            Some(crate::sim::hex(&bytes?))
-        }
+/// the field yet: `invite` on `DeviceJoined`, as hex or as 32 bytes, or `null` for a
+/// device added without one. Only a missing field means an older daemon.
+fn joined_invite(entry: &Entry) -> JoinedInvite {
+    let Ok(flat) = json::entry(entry) else {
+        return JoinedInvite::NotReported;
+    };
+    let Some(invite) = flat.get("invite") else {
+        return JoinedInvite::NotReported;
+    };
+    match invite {
+        serde_json::Value::String(text) => JoinedInvite::Named(text.to_ascii_lowercase()),
+        serde_json::Value::Array(bytes) => bytes
+            .iter()
+            .map(|byte| byte.as_u64().and_then(|byte| u8::try_from(byte).ok()))
+            .collect::<Option<Vec<u8>>>()
+            .map_or(JoinedInvite::NoInvite, |bytes| {
+                JoinedInvite::Named(crate::sim::hex(&bytes))
+            }),
         serde_json::Value::Null
         | serde_json::Value::Bool(_)
         | serde_json::Value::Number(_)
-        | serde_json::Value::Object(_) => None,
+        | serde_json::Value::Object(_) => JoinedInvite::NoInvite,
     }
 }
 
 /// A device joined: it is the person's whose device code handed out the invite it used.
 ///
-/// With the invite named, exactly that code's person gets it. A daemon that does not name
-/// it yet falls back to the one code of the network that handed out an invite in the last
-/// ten minutes and has no device, and assigns nothing when there are several. A code is
-/// marked as having its device only once the assignment worked.
+/// With the invite named, exactly that code's person gets it. A device the daemon says
+/// joined without an invite goes to nobody. A daemon that does not name invites yet falls
+/// back to the one code of the network that handed out an invite in the last ten minutes
+/// and has no device, and assigns nothing when there are several. A code is marked as
+/// having its device only once the assignment worked.
 async fn assign_joined(
     store: &dyn Storage,
     accounts: &dyn AccountsBackend,
     clock: &Clock,
     network: NetworkId,
     node: NodeId,
-    invite: Option<String>,
+    invite: JoinedInvite,
 ) {
+    if invite == JoinedInvite::NoInvite {
+        return;
+    }
     let since = clock.now_ms().saturating_sub(CODE_MS);
     let Ok(codes) = store.unassigned_codes(&network.to_string(), since) else {
         return;
     };
     let code = match invite {
-        Some(invite) => codes
+        JoinedInvite::Named(invite) => codes
             .into_iter()
             .find(|code| code.invite.as_deref() == Some(invite.as_str())),
-        None => <[_; 1]>::try_from(codes).ok().map(|[code]| code),
+        JoinedInvite::NotReported => <[_; 1]>::try_from(codes).ok().map(|[code]| code),
+        JoinedInvite::NoInvite => None,
     };
     if let Some(code) = code {
         assign_code(store, accounts, network, node, &code).await;
@@ -969,7 +992,15 @@ mod tests {
             ));
         }
         // Two codes out at once: the invite names which one the device used.
-        assign_joined(&store, &accounts, &clock, NET, PEER, Some("bb".to_owned())).await;
+        assign_joined(
+            &store,
+            &accounts,
+            &clock,
+            NET,
+            PEER,
+            JoinedInvite::Named("bb".to_owned()),
+        )
+        .await;
         let left = store
             .unassigned_codes(&NET.to_string(), 0)
             .unwrap_or_default();
@@ -987,13 +1018,67 @@ mod tests {
         let row = code("CCCCCC", &ana.id, "cc");
         assert!(store.put_device_code(&row).is_ok());
         assert!(store.redeem_device_code("CCCCCC", now, "cc").is_ok());
-        assign_joined(&store, &accounts, &clock, NET, other, None).await;
+        assign_joined(
+            &store,
+            &accounts,
+            &clock,
+            NET,
+            other,
+            JoinedInvite::NotReported,
+        )
+        .await;
         assert_eq!(
             store
                 .unassigned_codes(&NET.to_string(), 0)
                 .unwrap_or_default()
                 .len(),
             2
+        );
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    #[expect(clippy::panic_in_result_fn, reason = "assertions fail the test")]
+    async fn a_device_added_without_an_invite_takes_no_open_code()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use crate::accounts::MemoryAccounts;
+        let store = crate::store::SqliteStore::memory()?;
+        let accounts = MemoryAccounts::default();
+        let clock = Clock::default();
+        let ana = accounts
+            .add_account(
+                NET,
+                "Ana".to_owned(),
+                PersonRole::Owner,
+                crate::store::StoredCredential {
+                    credential_id: vec![1],
+                    public_key: vec![1; 65],
+                    rp_id: "vpn.example.com".to_owned(),
+                },
+            )
+            .await
+            .map_err(|error| error.message().to_owned())?;
+        let row = code("AAAAAA", &ana.id, "aa");
+        assert!(store.put_device_code(&row).is_ok());
+        assert!(
+            store
+                .redeem_device_code("AAAAAA", clock.now_ms(), "aa")
+                .is_ok()
+        );
+        // An approved join request: the daemon names no invite. Ana's one open code must
+        // stay hers for her own device, not go to this one.
+        assign_joined(&store, &accounts, &clock, NET, PEER, JoinedInvite::NoInvite).await;
+        assert_eq!(
+            store
+                .unassigned_codes(&NET.to_string(), 0)
+                .unwrap_or_default()
+                .len(),
+            1
+        );
+        let people = accounts.accounts(NET).await.unwrap_or_default();
+        assert_eq!(
+            people.first().map(|one| one.devices.clone()),
+            Some(Vec::new())
         );
         Ok(())
     }
