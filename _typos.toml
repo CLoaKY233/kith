@@ -1,5 +1,6 @@
 [files]
-extend-exclude = ["LICENSE-*", "*.lock"]
+# fonts.css lists unicode ranges, whose hex digits read as misspelled words.
+extend-exclude = ["LICENSE-*", "*.lock", "crates/management/kith-ui/web-next/src/fonts/*.css"]
 
 [default.extend-identifiers]
 UPnP = "UPnP"
